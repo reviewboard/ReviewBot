@@ -117,9 +117,10 @@ class ReviewBotIntegration(Integration):
             try:
                 tool = Tool.objects.get(pk=tool_id)
             except Tool.DoesNotExist:
-                logger.error('Skipping Review Bot integration config %s (%d) '
-                             'because Tool with pk=%d does not exist.',
+                logger.error('Skipping Review Bot integration config %s (%s) '
+                             'because Tool with pk=%s does not exist.',
                              config.name, config.pk, tool_id)
+                continue
 
             review_settings = {
                 'comment_unmodified': config.settings.get(
