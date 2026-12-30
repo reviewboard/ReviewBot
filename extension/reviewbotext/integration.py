@@ -7,15 +7,18 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from django.contrib.auth.models import User
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from djblets.extensions.hooks import SignalHook
 from reviewboard.admin.server import get_server_url
 from reviewboard.diffviewer.models import DiffSet
 from reviewboard.integrations.base import Integration
+from reviewboard.integrations.models import IntegrationConfig
 from reviewboard.reviews.models import StatusUpdate
 from reviewboard.reviews.signals import (review_request_published,
                                          status_update_request_run)
+from reviewboard.scmtools.models import Repository
 
 from reviewbotext.compat.logs import log_timed
 from reviewbotext.forms import ReviewBotConfigForm
@@ -25,10 +28,11 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
     from typing import Any
 
-    from django.contrib.auth.models import User
     from djblets.integrations.models import BaseIntegrationConfig
     from reviewboard.changedescs.models import ChangeDescription
     from reviewboard.reviews.models import ReviewRequest
+    from typelets.funcs import KwargsDict
+    from typelets.json import JSONDictImmutable
 
 
 logger = logging.getLogger(__name__)
@@ -193,24 +197,26 @@ class ReviewBotIntegration(Integration):
 
         from reviewbotext.extension import ReviewBotExtension
         extension = ReviewBotExtension.instance
+        assert isinstance(extension, ReviewBotExtension)
 
         matching_configs = self._get_matching_configs(review_request)
-
-        if not matching_configs:
-            return
 
         server_url = get_server_url(local_site=review_request.local_site)
 
         # TODO: This creates a new session entry. We should figure out a better
         # way for Review Bot workers to authenticate to the server.
         session = extension.login_user()
+        celery = extension.celery
+
         user = extension.user
 
         for config, tool, tool_options, review_settings in matching_configs:
+            assert isinstance(config, IntegrationConfig)
+
             # Use the config ID rather than the tool name because it is unique
             # and unchanging. This allows us to find other status updates from
             # the same tool config.
-            service_id = 'reviewbot.%s' % config.id
+            service_id = f'reviewbot.{config.pk}'
 
             if config.settings.get('drop_old_issues'):
                 self._drop_old_issues(user, service_id, review_request)
@@ -233,10 +239,24 @@ class ReviewBotIntegration(Integration):
                 status_update.save()
 
                 repository = review_request.repository
-                queue = '%s.%s' % (tool.entry_point, tool.version)
+                assert isinstance(repository, Repository)
 
-                if tool.working_directory_required:
-                    queue = '%s.%s' % (queue, repository.name)
+                queue = self._get_run_tool_queue(
+                    tool=tool,
+                    repository=repository,
+                )
+
+                run_tool_kwargs = self._get_run_tool_kwargs(
+                    diffset=diffset,
+                    repository=repository,
+                    review_request_id=review_request_id,
+                    review_settings=review_settings,
+                    server_url=server_url,
+                    session=session,
+                    status_update=status_update,
+                    tool_options=tool_options,
+                    user=user,
+                )
 
                 with log_timed(f'Sending automatic run task to Review Bot '
                                f'queue {queue} for review request '
@@ -244,21 +264,11 @@ class ReviewBotIntegration(Integration):
                                f'{diffset.revision}, status update ID '
                                f'{status_update.pk}',
                                logger=logger):
-                    extension.celery.send_task(
+                    celery.send_task(
                         'reviewbot.tasks.RunTool',
-                        kwargs={
-                            'server_url': server_url,
-                            'session': session,
-                            'username': user.username,
-                            'review_request_id': review_request_id,
-                            'diff_revision': diffset.revision,
-                            'status_update_id': status_update.pk,
-                            'review_settings': review_settings,
-                            'tool_options': tool_options,
-                            'repository_name': repository.name,
-                            'base_commit_id': diffset.base_commit_id,
-                        },
-                        queue=queue)
+                        kwargs=run_tool_kwargs,
+                        queue=queue,
+                    )
 
     def _drop_old_issues(
         self,
@@ -324,14 +334,18 @@ class ReviewBotIntegration(Integration):
 
         from reviewbotext.extension import ReviewBotExtension
         extension = ReviewBotExtension.instance
+        assert isinstance(extension, ReviewBotExtension)
 
         # TODO: This creates a new session entry. We should figure out a better
         # way for Review Bot workers to authenticate to the server.
         session = extension.login_user()
         user = extension.user
+        assert isinstance(user, User)
 
         assert len(matching_configs) == 1
         config, tool, tool_options, review_settings = matching_configs[0]
+
+        assert isinstance(config, IntegrationConfig)
 
         status_update.description = 'starting...'
         status_update.state = StatusUpdate.PENDING
@@ -339,10 +353,7 @@ class ReviewBotIntegration(Integration):
         status_update.save(update_fields=('description', 'state', 'timestamp'))
 
         repository = review_request.repository
-        queue = '%s.%s' % (tool.entry_point, tool.version)
-
-        if tool.working_directory_required:
-            queue = '%s.%s' % (queue, repository.name)
+        assert isinstance(repository, Repository)
 
         changedesc = status_update.change_description
 
@@ -362,6 +373,23 @@ class ReviewBotIntegration(Integration):
                          status_update.pk)
             return
 
+        run_tool_kwargs = self._get_run_tool_kwargs(
+            diffset=diffset,
+            repository=repository,
+            review_request_id=review_request.get_display_id(),
+            review_settings=review_settings,
+            server_url=server_url,
+            session=session,
+            status_update=status_update,
+            tool_options=tool_options,
+            user=user,
+        )
+
+        queue = self._get_run_tool_queue(
+            tool=tool,
+            repository=repository,
+        )
+
         with log_timed(f'Sending manual run task to Review Bot queue {queue} '
                        f'for review request {review_request.pk}, '
                        f'diff revision {diffset.revision}, '
@@ -369,16 +397,97 @@ class ReviewBotIntegration(Integration):
                        logger=logger):
             extension.celery.send_task(
                 'reviewbot.tasks.RunTool',
-                kwargs={
-                    'server_url': server_url,
-                    'session': session,
-                    'username': user.username,
-                    'review_request_id': review_request.get_display_id(),
-                    'diff_revision': diffset.revision,
-                    'status_update_id': status_update.pk,
-                    'review_settings': review_settings,
-                    'tool_options': tool_options,
-                    'repository_name': repository.name,
-                    'base_commit_id': diffset.base_commit_id,
-                },
+                kwargs=run_tool_kwargs,
                 queue=queue)
+
+    def _get_run_tool_kwargs(
+        self,
+        *,
+        diffset: DiffSet,
+        repository: Repository,
+        review_request_id: int,
+        review_settings: JSONDictImmutable,
+        server_url: str,
+        session: str | None,
+        status_update: StatusUpdate,
+        tool_options: JSONDictImmutable,
+        user: User,
+    ) -> KwargsDict:
+        """Return keyword arguments for a RunTool task.
+
+        Version Added:
+            5.0
+
+        Args:
+            diffset (reviewboard.diffviewer.models.DiffSet):
+                The diffset being reviewed.
+
+            repository (reviewboard.scmtools.models.Repository):
+                The repository that owns the DiffSet.
+
+            review_request_id (int):
+                The display ID of the review request.
+
+            review_settings (dict):
+                The configured review settings to pass to the task.
+
+            server_url (str):
+                The URL to this Review Board server.
+
+            session (str):
+                The session ID for authentication to the API.
+
+            status_update (reviewboard.reviews.models.StatusUpdate):
+                The status update representing this task.
+
+            tool_options (dict):
+                The options configured for the tool.
+
+            user (django.contrib.auth.models.User):
+                The user being used to communicate with Review Board.
+
+        Returns:
+            dict:
+            The keyword arguments for the task.
+        """
+        return {
+            'base_commit_id': diffset.base_commit_id,
+            'diff_revision': diffset.revision,
+            'repository_name': repository.name,
+            'review_request_id': review_request_id,
+            'review_settings': review_settings,
+            'server_url': server_url,
+            'session': session,
+            'status_update_id': status_update.pk,
+            'tool_options': tool_options,
+            'username': user.username,
+        }
+
+    def _get_run_tool_queue(
+        self,
+        *,
+        repository: Repository,
+        tool: Tool,
+    ) -> str:
+        """Return a queue name for a tool.
+
+        Version Added:
+            5.0
+
+        Args:
+            repository (reviewboard.scmtools.models.Repository):
+                The repository the change will be tested against.
+
+            tool (reviewbotext.models.Tool):
+                The Review Bot tool being run.
+
+        Returns:
+            str:
+            The resulting queue name.
+        """
+        queue = f'{tool.entry_point}.{tool.version}'
+
+        if tool.working_directory_required:
+            queue = f'{queue}.{repository.name}'
+
+        return queue

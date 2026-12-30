@@ -28,6 +28,9 @@ class TestCase(ExtensionTestCase):
     # Instance variables #
     ######################
 
+    #: The extension used for testing.
+    extension: ReviewBotExtension
+
     #: The integration instance for Review Bot.
     #:
     #: Version Added:
