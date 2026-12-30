@@ -47,6 +47,8 @@ class ReviewBotExtension(Extension):
 
     default_settings = {
         'broker_url': '',
+        'task_session_token_expiration_secs': None,
+        'tools_refresh_token_expiration_secs': None,
         'user': None,
     }
 

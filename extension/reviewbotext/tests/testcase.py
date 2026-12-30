@@ -6,6 +6,8 @@ Version Added:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from reviewboard.extensions.testing import ExtensionTestCase
 from reviewboard.integrations.base import get_integration_manager
 from reviewboard.integrations.models import IntegrationConfig
@@ -13,6 +15,18 @@ from reviewboard.integrations.models import IntegrationConfig
 from reviewbotext.extension import ReviewBotExtension
 from reviewbotext.integration import ReviewBotIntegration
 from reviewbotext.models import Tool
+from reviewbotext.sessions import (
+    EXECUTION_ID_KEY,
+    TOKEN_HEADER,
+    TOOL_ID_KEY,
+    TaskSessionToken,
+)
+
+if TYPE_CHECKING:
+    from typing import Any
+
+    from django.contrib.auth.models import User
+    from reviewboard.reviews.models import ReviewRequest, StatusUpdate
 
 
 class TestCase(ExtensionTestCase):
@@ -80,6 +94,21 @@ class TestCase(ExtensionTestCase):
             },
         )[0]
 
+    def create_review_bot_user(self) -> User:
+        """Create a user and set it as the Review Bot user.
+
+        Version Added:
+            5.0
+
+        Returns:
+            django.contrib.auth.models.User:
+            The new user.
+        """
+        user = self.create_user(username='reviewbot')
+        self.extension.settings['user'] = user.pk
+
+        return user
+
     def create_integration_config(
         self,
         *,
@@ -126,3 +155,96 @@ class TestCase(ExtensionTestCase):
         get_integration_manager().clear_all_configs_cache()
 
         return config
+
+    def create_task_status_update(
+        self,
+        review_request: ReviewRequest,
+        *,
+        user: User,
+        execution_id: str = 'test-execution-id',
+        tool: (Tool | None) = None,
+    ) -> StatusUpdate:
+        """Create a Status Update set up for a Review Bot task.
+
+        Version Added:
+            5.0
+
+        Args:
+            review_request (reviewboard.reviews.models.ReviewRequest):
+                The review request the task is for.
+
+            user (django.contrib.auth.models.User):
+                The Review Bot user.
+
+            execution_id (str, optional):
+                The execution ID for the task.
+
+            tool (reviewbotext.models.Tool, optional):
+                The tool being run. One is created if not provided.
+
+        Returns:
+            reviewboard.reviews.models.StatusUpdate:
+            The new Status Update.
+        """
+        if tool is None:
+            tool = self.get_or_create_tool()
+
+        status_update = self.create_status_update(
+            review_request,
+            user=user,
+            service_id='reviewbot.1',
+            summary=tool.name,
+        )
+        status_update.extra_data[EXECUTION_ID_KEY] = execution_id
+        status_update.extra_data[TOOL_ID_KEY] = tool.pk
+        status_update.save(update_fields=('extra_data',))
+
+        return status_update
+
+    def get_token_headers(
+        self,
+        token: str,
+    ) -> dict[str, Any]:
+        """Return client headers for authenticating with a task session token.
+
+        Version Added:
+            5.0
+
+        Args:
+            token (str):
+                The task session token to send.
+
+        Returns:
+            dict:
+            The headers to pass to the test client.
+        """
+        return {
+            'headers': {
+                TOKEN_HEADER: token,
+            },
+        }
+
+    def get_task_session_token_headers(
+        self,
+        status_update: StatusUpdate,
+    ) -> dict[str, Any]:
+        """Return test client headers with a new task session token.
+
+        Version Added:
+            5.0
+
+        Args:
+            status_update (reviewboard.reviews.models.StatusUpdate):
+                The Status Update for the task.
+
+        Returns:
+            dict:
+            The headers to pass to the test client.
+        """
+        token_value = (
+            TaskSessionToken(status_update=status_update)
+            .serialize()
+        )
+        assert token_value is not None
+
+        return self.get_token_headers(token_value)
