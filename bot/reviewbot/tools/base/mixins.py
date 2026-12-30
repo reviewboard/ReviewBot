@@ -6,29 +6,29 @@ Version Added:
 
 from __future__ import annotations
 
+import glob
 import os
-import re
+from typing import TYPE_CHECKING
 
 from reviewbot.config import config
 from reviewbot.utils.filesystem import chdir
 from reviewbot.utils.process import execute
 from reviewbot.utils.text import split_comma_separated
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import ClassVar
 
-# Python 3.4+ includes glob.escape, but older versions do not. Optimistically,
-# we'll use glob.escape, and we'll fall back on a custom implementation.
-try:
-    from glob import escape as glob_escape
-except ImportError:
-    _glob_escape_pattern = re.compile(r'([*?[])')
+    from reviewbot.processing.review import Review
+    from reviewbot.repositories import BaseRepository
+    from reviewbot.tools.base import BaseTool
 
-    def glob_escape(path):
-        drive, path = os.path.split(path)
-
-        return '%s%s' % (drive, _glob_escape_pattern.sub(r'[\1]', path))
+    _MixinBase = BaseTool
+else:
+    _MixinBase = object
 
 
-class FilePatternsFromSettingMixin(object):
+class FilePatternsFromSettingMixin(_MixinBase):
     """Mixin to set file patterns based on a configured tool setting.
 
     Subclasses can base file patterns off either a setting representing
@@ -47,31 +47,31 @@ class FilePatternsFromSettingMixin(object):
     #:
     #: Type:
     #:     str
-    file_extensions_setting = None
+    file_extensions_setting: ClassVar[str | None] = None
 
     #: The name of a tool setting for a comma-separated list of patterns.
     #:
     #: Type:
     #:     str
-    file_patterns_setting = None
+    file_patterns_setting: ClassVar[str | None] = None
 
     #: Whether to include default file patterns in the resulting list.
     #:
     #: Type:
     #:     boolean
-    include_default_file_patterns = True
+    include_default_file_patterns: bool = True
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs) -> None:
         """Initialize the tool.
 
         Args:
             **kwargs (dict):
                 Keyword arguments for the tool.
         """
-        super(FilePatternsFromSettingMixin, self).__init__(**kwargs)
+        super().__init__(**kwargs)
 
         settings = self.settings
-        file_patterns = None
+        file_patterns: (list[str] | None) = None
 
         if self.file_patterns_setting:
             value = settings.get(self.file_patterns_setting, '').strip()
@@ -83,7 +83,7 @@ class FilePatternsFromSettingMixin(object):
             value = settings.get(self.file_extensions_setting, '').strip()
 
             file_patterns = [
-                '*.%s' % glob_escape(ext.lstrip('.'))
+                '*.%s' % glob.escape(ext.lstrip('.'))
                 for ext in split_comma_separated(value)
             ]
 
@@ -98,7 +98,7 @@ class FilePatternsFromSettingMixin(object):
             ]
 
 
-class FullRepositoryToolMixin(object):
+class FullRepositoryToolMixin(_MixinBase):
     """Mixin for tools that need access to the entire repository.
 
     This will take care of checking out a copy of the repository and applying
@@ -111,7 +111,13 @@ class FullRepositoryToolMixin(object):
 
     working_directory_required = True
 
-    def execute(self, review, repository=None, base_commit_id=None, **kwargs):
+    def execute(
+        self,
+        review: Review,
+        repository: (BaseRepository | None) = None,
+        base_commit_id: (str | None) = None,
+        **kwargs,
+    ) -> None:
         """Perform a review using the tool.
 
         Args:
@@ -127,6 +133,8 @@ class FullRepositoryToolMixin(object):
             base_commit_id (str, optional):
                 The ID of the commit that the patch should be applied to.
         """
+        assert repository is not None
+
         repository.sync()
         working_dir = repository.checkout(base_commit_id)
 
@@ -137,10 +145,10 @@ class FullRepositoryToolMixin(object):
                 f.apply_patch(working_dir)
 
             # Now run the tool for everything.
-            super(FullRepositoryToolMixin, self).execute(review, **kwargs)
+            super().execute(review, **kwargs)
 
 
-class JavaToolMixin(object):
+class JavaToolMixin(_MixinBase):
     """Mixin for Java-based tools.
 
     Version Added:
@@ -151,18 +159,24 @@ class JavaToolMixin(object):
     #:
     #: Type:
     #:     str
-    java_main = None
+    java_main: ClassVar[str | None] = None
 
     #: The key identifying the classpaths to use.
     #:
     #: Type:
     #:     str
-    java_classpaths_key = None
+    java_classpaths_key: ClassVar[str | None] = None
 
     exe_dependencies = ['java']
 
+    #: Whether there's a Java runtime installed.
+    _has_java_runtime: ClassVar[bool]
+
     @classmethod
-    def set_has_java_runtime(cls, has_runtime):
+    def set_has_java_runtime(
+        cls,
+        has_runtime: bool,
+    ) -> None:
         """Set whether there's a Java runtime installed.
 
         Args:
@@ -172,7 +186,7 @@ class JavaToolMixin(object):
         JavaToolMixin._has_java_runtime = has_runtime
 
     @classmethod
-    def clear_has_java_runtime(cls):
+    def clear_has_java_runtime(cls) -> None:
         """Clear whether there's a Java runtime installed.
 
         This will force the next dependency check to re-check for a runtime.
@@ -182,7 +196,7 @@ class JavaToolMixin(object):
         except AttributeError:
             pass
 
-    def check_dependencies(self):
+    def check_dependencies(self, **kwargs) -> bool:
         """Verify the tool's dependencies are installed.
 
         This will invoke the base class's dependency checking, ensuring that
@@ -197,7 +211,7 @@ class JavaToolMixin(object):
             and a warning will be logged.
         """
         # Run any standard dependency checks.
-        if not super(JavaToolMixin, self).check_dependencies():
+        if not super().check_dependencies(**kwargs):
             return False
 
         # Make sure that `java` has a suitable runtime. It's not enough
@@ -231,7 +245,7 @@ class JavaToolMixin(object):
 
         return True
 
-    def build_base_command(self, **kwargs):
+    def build_base_command(self, **kwargs) -> list[str]:
         """Build the base command line used to review files.
 
         Args:
@@ -242,9 +256,9 @@ class JavaToolMixin(object):
             list of str:
             The base command line.
         """
-        return self._build_java_command(**kwargs)
+        return self._build_java_command()
 
-    def _build_java_command(self):
+    def _build_java_command(self) -> list[str]:
         """Return the base Java command for running the class.
 
         This will build the class path and command line for running
@@ -254,19 +268,25 @@ class JavaToolMixin(object):
             list of str:
             The base command line for running the Java class.
         """
+        java_main = self.java_main
+        assert java_main is not None
+
         classpath = ':'.join(
             config['java_classpaths'].get(self.java_classpaths_key, []))
 
-        cmdline = [config['exe_paths']['java']]
+        cmdline: list[str] = [config['exe_paths']['java']]
 
         if classpath:
             cmdline += ['-cp', classpath]
 
-        cmdline.append(self.java_main)
+        cmdline.append(java_main)
 
         return cmdline
 
-    def _check_java_classpath(self, classpath):
+    def _check_java_classpath(
+        self,
+        classpath: Sequence[str],
+    ) -> bool:
         """Return whether all entries in a classpath exist.
 
         Args:

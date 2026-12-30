@@ -6,8 +6,7 @@ import json
 import os
 from enum import Enum
 from itertools import islice
-from typing import (Any, Final, Literal, Optional, TypedDict, TYPE_CHECKING,
-                    cast)
+from typing import TypedDict, TYPE_CHECKING, cast
 
 from rbtools.api.errors import APIError
 
@@ -18,13 +17,17 @@ from reviewbot.utils.filesystem import (ensure_dirs_exist,
 from reviewbot.utils.log import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
+    from typing import Any, Final, Literal
+
     from rbtools.api.resource import (
         FileDiffItemResource,
         ItemResource,
         ReviewItemResource,
         RootResource,
     )
+
+    from typelets.json import JSONDictImmutable
 
 
 #: The logger for the module.
@@ -95,10 +98,10 @@ class DiffChunk(TypedDict):
     index: int
 
     #: The rendered list of lines.
-    lines: list[list[Any]]
+    lines: Sequence[Sequence[Any]]
 
     #: Metadata for the chunk.
-    meta: dict[str, Any]
+    meta: JSONDictImmutable
 
     #: The number of lines in the chunk.
     numlines: int
@@ -179,7 +182,7 @@ class File:
     id: int
 
     #: The path to the patched file.
-    patched_file_path: Optional[str]
+    patched_file_path: str | None
 
     #: The review that owns this file.
     review: Review
@@ -227,7 +230,7 @@ class File:
         self._api_filediff = api_filediff
 
     @property
-    def patched_file_contents(self) -> Optional[bytes]:
+    def patched_file_contents(self) -> bytes | None:
         """The patched contents of the file.
 
         Returns:
@@ -265,7 +268,7 @@ class File:
             raise
 
     @property
-    def original_file_contents(self) -> Optional[bytes]:
+    def original_file_contents(self) -> bytes | None:
         """The original contents of the file.
 
         Returns:
@@ -301,7 +304,7 @@ class File:
 
             raise
 
-    def get_patched_file_path(self) -> Optional[str]:
+    def get_patched_file_path(self) -> str | None:
         """Fetch the patched file and return the filename of it.
 
         Version Changed:
@@ -333,7 +336,7 @@ class File:
 
         return filename
 
-    def get_original_file_path(self) -> Optional[str]:
+    def get_original_file_path(self) -> str | None:
         """Fetch the original file and return the filename of it.
 
         Version Changed:
@@ -468,15 +471,15 @@ class File:
     def comment(
         self,
         text: str,
-        first_line: Optional[int],
+        first_line: int | None,
         num_lines: int = 1,
-        start_column: Optional[int] = None,
-        error_code: Optional[str] = None,
-        issue: Optional[bool] = None,
-        rich_text: Optional[bool] = False,
-        original: Optional[bool] = False,
-        text_extra: Optional[list[tuple[str, str]]] = None,
-        severity: Optional[str] = None,
+        start_column: (int | None) = None,
+        error_code: (str | None) = None,
+        issue: (bool | None) = None,
+        rich_text: (bool | None) = False,
+        original: (bool | None) = False,
+        text_extra: (Sequence[tuple[str, str]] | None) = None,
+        severity: (str | None) = None,
     ) -> None:
         """Make a comment on the file.
 
@@ -590,7 +593,7 @@ class File:
         self,
         line_num: int,
         original: bool = False,
-    ) -> Optional[int]:
+    ) -> int | None:
         """Convert a file line number to a filediff line number.
 
         Args:
@@ -657,9 +660,9 @@ class File:
 
     def _iter_lines(
         self,
-        first_line: Optional[int] = None,
+        first_line: (int | None) = None,
         original: bool = False,
-    ) -> Iterator[tuple[DiffChunk, list[Any], int]]:
+    ) -> Iterator[tuple[DiffChunk, Sequence[Any], int]]:
         """Iterate through lines in the diff data.
 
         This is a convenience function for iterating through chunks in the
@@ -734,10 +737,10 @@ class File:
         chunks: list[DiffChunk],
         expected_line_num: int,
         line_num_index: int,
-    ) -> tuple[Optional[DiffChunk],
-               Optional[int],
-               Optional[list[Any]],
-               Optional[int]]:
+    ) -> tuple[DiffChunk | None,
+               int | None,
+               Sequence[Any] | None,
+               int | None]:
         """Find the chunk and row for an expected line number.
 
         This will perform a binary search through the provided chunks, looking
@@ -760,14 +763,14 @@ class File:
             A 4-tuple containing:
 
             Tuple:
-                0 (dict):
+                0 (DiffChunk):
                     The chunk containing the line number.
 
                 1 (int):
                     The index of the chunk within the list of chunks.
 
-                2 (str):
-                    The row containing the line number.
+                2 (list):
+                    The row for the line number.
 
                 3 (int):
                     The index of the row within the chunk.
@@ -852,7 +855,7 @@ class Review:
     general_comments: list[GeneralCommentData]
 
     #: The patch contents.
-    patch: Optional[str]
+    patch: str | None
 
     #: The ID of the review request being reviewed.
     review_request_id: int
@@ -916,7 +919,7 @@ class Review:
     def general_comment(
         self,
         text: str,
-        issue: Optional[bool] = None,
+        issue: (bool | None) = None,
         rich_text: bool = False,
     ) -> None:
         """Make a general comment.
@@ -984,7 +987,7 @@ class Review:
         return len(self.comments) + len(self.general_comments) != 0
 
     @property
-    def patch_contents(self) -> Optional[str]:
+    def patch_contents(self) -> str | None:
         """The contents of the patch.
 
         Type:
@@ -1000,7 +1003,7 @@ class Review:
 
         return self.patch
 
-    def get_patch_file_path(self) -> Optional[str]:
+    def get_patch_file_path(self) -> str | None:
         """Fetch the patch and return the filename of it.
 
         Returns:

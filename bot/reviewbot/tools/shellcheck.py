@@ -165,7 +165,7 @@ class ShellCheckTool(BaseTool):
             replacement_lines = []
 
             if replacements:
-                replacement_lines = f.get_lines(first_line, num_lines)
+                replacement_lines = list(f.get_lines(first_line, num_lines))
 
                 # Iterate through all replacements in reverse order of
                 # precedence, and build new strings.

@@ -9,7 +9,7 @@ import shutil
 import tempfile
 from contextlib import contextmanager
 from enum import Enum
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 from reviewbot.errors import SuspiciousFilePath
 from reviewbot.utils.log import get_logger
@@ -22,8 +22,8 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-tmpdirs = []
-tmpfiles = []
+tmpdirs: list[str] = []
+tmpfiles: list[str] = []
 
 
 class PathPlatform(Enum):
@@ -102,7 +102,7 @@ def cleanup_tempfiles() -> None:
 
 
 def make_tempfile(
-    content: Optional[bytes] = None,
+    content: (bytes | None) = None,
     extension: str = '',
 ) -> str:
     """Create a temporary file and return the path.
@@ -217,7 +217,7 @@ def get_path_platform(
 
 def normalize_platform_path(
     path: str,
-    relative_to: Optional[str] = None,
+    relative_to: (str | None) = None,
     target_platform: PathPlatform = PathPlatform.LOCAL,
 ) -> str:
     """Normalize a path from a diff, making it suitable for local use.

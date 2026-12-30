@@ -5,12 +5,16 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from typing import Literal, Optional, Union, overload
+from typing import TYPE_CHECKING, overload
 
 from housekeeping import deprecate_non_keyword_only_args
 
 from reviewbot.deprecation import RemovedInReviewBot60Warning
 from reviewbot.utils.log import get_logger
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Literal
 
 
 logger = get_logger(__name__)
@@ -18,7 +22,7 @@ logger = get_logger(__name__)
 
 @overload
 def execute(
-    command: Union[list[str], str],
+    command: Sequence[str] | str,
     *,
     split_lines: Literal[False] = False,
     return_errors: Literal[False] = False,
@@ -29,7 +33,7 @@ def execute(
 
 @overload
 def execute(
-    command: Union[list[str], str],
+    command: Sequence[str] | str,
     *,
     split_lines: Literal[True],
     return_errors: Literal[False] = False,
@@ -40,7 +44,7 @@ def execute(
 
 @overload
 def execute(
-    command: Union[list[str], str],
+    command: Sequence[str] | str,
     *,
     return_errors: Literal[True],
     split_lines: Literal[False] = False,
@@ -52,10 +56,10 @@ def execute(
 
 @overload
 def execute(
-    command: Union[list[str], str],
+    command: Sequence[str] | str,
     *,
-    split_lines: Literal[True] = True,
-    return_errors: Literal[True] = True,
+    split_lines: Literal[True],
+    return_errors: Literal[True],
     none_on_ignored_error: Literal[False] = False,
     **kwargs,
 ) -> tuple[list[str], list[str]]:
@@ -64,35 +68,35 @@ def execute(
 
 @overload
 def execute(
-    command: Union[list[str], str],
+    command: Sequence[str] | str,
     *,
     ignore_errors: Literal[True],
     return_errors: Literal[True],
     none_on_ignored_error: Literal[True],
     split_lines: Literal[False] = False,
     **kwargs,
-) -> tuple[Optional[str], str]:
+) -> tuple[str | None, str]:
     ...
 
 
 @overload
 def execute(
-    command: Union[list[str], str],
+    command: Sequence[str] | str,
     *,
     split_lines: Literal[True],
     ignore_errors: Literal[True],
     return_errors: Literal[True],
     none_on_ignored_error: Literal[True],
     **kwargs,
-) -> tuple[Optional[list[str]], list[str]]:
+) -> tuple[list[str] | None, list[str]]:
     ...
 
 
 @deprecate_non_keyword_only_args(RemovedInReviewBot60Warning)
 def execute(
-    command: Union[list[str], str],
+    command: (Sequence[str] | str),
     *,
-    env: Optional[dict[str, str]] = None,
+    env: (dict[str, str] | None) = None,
     split_lines: bool = False,
     ignore_errors: bool = False,
     extra_ignore_errors: tuple[int, ...] = (),
@@ -101,10 +105,15 @@ def execute(
     return_errors: bool = False,
     none_on_ignored_error: bool = False,
     **kwargs,
-) -> Union[
-        Union[str, list[str], None],
-        tuple[Union[str, list[str], None], Union[str, list[str], None]],
-    ]:
+) -> (
+        str |
+        list[str] |
+        None |
+        tuple[
+            str | list[str] | None,
+            str | list[str] | None,
+        ]
+    ):
     r"""Execute a command and return the output.
 
     Version Changed:
@@ -230,12 +239,12 @@ def execute(
         return data
 
 
-_is_exe_in_path_cache: dict[str, Optional[str]] = {}
+_is_exe_in_path_cache: dict[str, str | None] = {}
 
 
 def is_exe_in_path(
     name: str,
-    cache: Optional[dict[str, Optional[str]]] = None,
+    cache: (dict[str, str | None] | None) = None,
 ) -> bool:
     """Check whether an executable is in the user's search path.
 
@@ -273,7 +282,7 @@ def is_exe_in_path(
     if name in cache:
         return cache[name] is not None
 
-    path = None
+    path: (str | None) = None
 
     if os.path.isabs(name):
         if os.path.exists(name):
@@ -288,4 +297,4 @@ def is_exe_in_path(
 
     cache[name] = path
 
-    return (path is not None)
+    return path is not None

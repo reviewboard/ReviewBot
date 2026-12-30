@@ -4,3 +4,4 @@ reviewbot-worker[all]
 
 pytest
 pytest-env
+typelets~=1.1

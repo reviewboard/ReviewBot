@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Optional
+from typing import TYPE_CHECKING
 
 import kgb
 
@@ -16,6 +16,10 @@ from reviewbot.tools.testing import (BaseToolTestCase,
 from reviewbot.tools.base.mixins import JavaToolMixin
 from reviewbot.utils.filesystem import tmpdirs, tmpfiles
 from reviewbot.utils.process import execute, is_exe_in_path
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from typing import Any
 
 
 class PMDToolTests(BaseToolTestCase, metaclass=ToolTestCaseMetaclass):
@@ -526,7 +530,7 @@ class PMDToolTests(BaseToolTestCase, metaclass=ToolTestCaseMetaclass):
 
     def setup_simulation_test(
         self,
-        output_payload: Optional[dict[str, Any]] = None,
+        output_payload: (Mapping[str, Any] | None) = None,
         stderr: str = '',
     ) -> None:
         """Set up the simulation test for PMD.

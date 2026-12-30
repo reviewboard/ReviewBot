@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Optional, cast
+from typing import cast
 
 from reviewbot.config import config
 from reviewbot.tools.base import (BaseTool,
@@ -71,7 +71,7 @@ class PMDTool(JavaToolMixin, FilePatternsFromSettingMixin, BaseTool):
     _base_command: list[str]
 
     #: The PMD major version (6 or 7)
-    _pmd_version: Optional[int] = None
+    _pmd_version: (int | None) = None
 
     @property
     def pmd_version(self) -> int:

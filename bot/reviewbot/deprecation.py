@@ -11,9 +11,12 @@ Version Added:
 from __future__ import annotations
 
 import warnings
-from typing import Final, final
+from typing import TYPE_CHECKING, final
 
 from housekeeping import BaseRemovedInWarning
+
+if TYPE_CHECKING:
+    from typing import Final
 
 
 class BaseRemovedInReviewBotVersionWarning(BaseRemovedInWarning):

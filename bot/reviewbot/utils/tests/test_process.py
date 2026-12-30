@@ -5,10 +5,13 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
-from typing import ClassVar
+from typing import TYPE_CHECKING
 
 from reviewbot.testing import TestCase
 from reviewbot.utils.process import is_exe_in_path
+
+if TYPE_CHECKING:
+    from typing import ClassVar
 
 
 class IsExeInPathTests(TestCase):

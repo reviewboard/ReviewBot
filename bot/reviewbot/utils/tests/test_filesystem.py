@@ -6,8 +6,6 @@ Version Added:
 
 from __future__ import annotations
 
-from typing import Optional
-
 from reviewbot.errors import SuspiciousFilePath
 from reviewbot.testing import TestCase
 from reviewbot.utils.filesystem import (PathPlatform,
@@ -241,8 +239,8 @@ class NormalizePlatformPath(TestCase):
         path: str,
         expected_posix_path: str,
         expected_windows_path: str,
-        relative_to_posix: Optional[str] = None,
-        relative_to_windows: Optional[str] = None,
+        relative_to_posix: (str | None) = None,
+        relative_to_windows: (str | None) = None,
     ) -> None:
         """Test path normalization against Windows and POSIX paths.
 

@@ -6,7 +6,7 @@ Version Added:
 
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 from rbtools.api.client import RBClient
 
@@ -19,9 +19,9 @@ if TYPE_CHECKING:
 
 def get_api_root(
     url: str,
-    username: Optional[str] = None,
-    api_token: Optional[str] = None,
-    session: Optional[str] = None,
+    username: (str | None) = None,
+    api_token: (str | None) = None,
+    session: (str | None) = None,
 ) -> RootResource:
     """Return the root of the Review Board API.
 
